@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -45,43 +46,44 @@ func ReadBlob(hash string) (string, error) {
 	}
 
 	return content[nullByteIndex+1:], nil
+
 }
 
-// WriteBlob writes the given content as a blob object and writes it in .git/objects
-// Returns the SHA-1 hash of the blob
+// WriteBlob writes a blob object to the .git/objects directory and returns its hash
 func WriteBlob(content string) (string, error) {
-	// Create the blob header "blob <size>\0<content>"
+	// Create the blob content in the format: "blob <size>\0<content>"
+	blobContent := fmt.Sprintf("blob %d\x00%s", len(content), content)
 
-	header := []byte("blob ")
-	header = append(header, []byte(fmt.Sprintf("%d", len(content)))...)
-	header = append(header, 0) // null byte
-	header = append(header, []byte(content)...)
-
-	// compute SHA-1 hash of the uncompressed blob
-	hash := sha1.Sum(header)
+	// Calculate SHA-1 hash of the blob content
+	hash := sha1.Sum([]byte(blobContent))
 	hashStr := fmt.Sprintf("%x", hash)
 
-	// compress the content with zlib
-	compressed, err := CompressData(header)
+	// Create the object directory structure
+	objectDir := filepath.Join(".git", "objects", hashStr[:2])
+	err := os.MkdirAll(objectDir, 0755)
+	if err != nil {
+		return "", fmt.Errorf("could not create object directory: %w", err)
+	}
+
+	// Create the object file path
+	objectPath := filepath.Join(objectDir, hashStr[2:])
+
+	// Compress the blob content using zlib
+	compressedData, err := CompressData([]byte(blobContent))
 	if err != nil {
 		return "", fmt.Errorf("could not compress blob data: %w", err)
 	}
 
-	// create the .git/objects directory structure
-	objectDir := ".git/objects/" + hashStr[:2]
-	if err := os.MkdirAll(objectDir, 0755); err != nil {
-		return "", fmt.Errorf("could not create object directory: %w", err)
-	}
-
-	// write the compressed blob to the appropriate file
-	objectPath := objectDir + "/" + hashStr[2:]
-	if err := os.WriteFile(objectPath, compressed, 0644); err != nil {
+	// Write the compressed data to the object file
+	err = os.WriteFile(objectPath, compressedData, 0644)
+	if err != nil {
 		return "", fmt.Errorf("could not write blob file: %w", err)
 	}
+
 	return hashStr, nil
 }
 
-// Helper function to compress data using actual zlib
+// CompressData compresses data using zlib
 func CompressData(data []byte) ([]byte, error) {
 	var buf bytes.Buffer
 	writer := zlib.NewWriter(&buf)

@@ -2,8 +2,9 @@ package main
 
 import (
 	"fmt"
-	"gitx/commands"
 	"os"
+
+	"gitx/commands"
 )
 
 // Usage: your_program.sh <command> <arg1> <arg2> ...
@@ -26,6 +27,8 @@ func main() {
 		commands.CatFileCommand(args)
 	case "hash-object":
 		commands.HashObjectCommand(args)
+	case "ls-tree":
+		commands.LsTreeCommand(args)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)
