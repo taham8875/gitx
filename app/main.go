@@ -33,6 +33,8 @@ func main() {
 		commands.WriteTreeCommand(args)
 	case "commit-tree":
 		commands.CommitTreeCommand(args)
+	case "clone":
+		commands.CloneCommand(args)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)
