@@ -2,11 +2,9 @@ package main
 
 import (
 	"bytes"
-	"compress/zlib"
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 )
 
 // TestHelper provides utility functions for testing
@@ -101,15 +99,6 @@ func (th *TestHelper) DirectoryExists(path string) bool {
 	return !os.IsNotExist(err) && info.IsDir()
 }
 
-// Helper function to compress data using actual zlib
-func compressDataHelper(data []byte) []byte {
-	var buf bytes.Buffer
-	writer := zlib.NewWriter(&buf)
-	writer.Write(data)
-	writer.Close()
-	return buf.Bytes()
-}
-
 // TestData provides common test data for Git operations
 type TestData struct {
 	SimpleContent    string
@@ -133,60 +122,4 @@ type TestBlobData struct {
 	Content string
 	Hash    string
 	Path    string
-}
-
-// CreateTestBlobData creates a test blob with proper formatting using git
-func CreateTestBlobData(content string) *TestBlobData {
-	// Create a temporary file with the content
-	tempFile := "test_blob_data.txt"
-	os.WriteFile(tempFile, []byte(content), 0644)
-	defer os.Remove(tempFile) // Clean up temp file
-
-	// Use git hash-object -w to create the blob
-	cmd := exec.Command("git", "hash-object", "-w", tempFile)
-	output, err := cmd.Output()
-	if err != nil {
-		// Fallback to manual creation if git is not available
-		return createTestBlobDataManual(content)
-	}
-
-	// Get the hash (trim newline)
-	hash := string(bytes.TrimSpace(output))
-
-	// Construct the blob path
-	blobPath := filepath.Join(".git/objects", hash[:2], hash[2:])
-
-	return &TestBlobData{
-		Content: content,
-		Hash:    hash,
-		Path:    blobPath,
-	}
-}
-
-// createTestBlobDataManual creates a test blob manually (fallback when git is not available)
-func createTestBlobDataManual(content string) *TestBlobData {
-	// Create the blob header: "blob <size>\0<content>"
-	header := []byte("blob ")
-	header = append(header, []byte(fmt.Sprintf("%d", len(content)))...)
-	header = append(header, 0) // null byte
-	header = append(header, []byte(content)...)
-
-	// Compress with zlib
-	compressed := compressDataHelper(header)
-
-	// Create a simple hash (not SHA-1, just for testing)
-	hash := fmt.Sprintf("ab%x", compressed[:18]) // Simple hash for testing
-
-	// Create .git/objects directory structure
-	os.MkdirAll(".git/objects/ab", 0755)
-
-	// Write the compressed blob
-	blobPath := filepath.Join(".git/objects", hash[:2], hash[2:])
-	os.WriteFile(blobPath, compressed, 0644)
-
-	return &TestBlobData{
-		Content: content,
-		Hash:    hash,
-		Path:    blobPath,
-	}
 }

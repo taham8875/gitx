@@ -1,17 +1,9 @@
 # Makefile for Git implementation tests
 
-.PHONY: test test-unit test-integration test-all clean build run
+.PHONY: test clean build run
 
 # Run all tests
 test: test-all
-
-# Run unit tests only
-test-unit:
-	go test ./commands/... ./object/... -v
-
-# Run integration tests only
-test-integration:
-	go test -run TestFullWorkflow -v
 
 # Run all tests
 test-all:
@@ -57,8 +49,6 @@ test-watch:
 help:
 	@echo "Available targets:"
 	@echo "  test          - Run all tests"
-	@echo "  test-unit     - Run unit tests only"
-	@echo "  test-integration - Run integration tests only"
 	@echo "  test-coverage - Run tests with coverage report"
 	@echo "  build         - Build the application"
 	@echo "  run           - Run the application"

@@ -24,6 +24,8 @@ func main() {
 		commands.InitCommand(args)
 	case "cat-file":
 		commands.CatFileCommand(args)
+	case "hash-object":
+		commands.HashObjectCommand(args)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)
