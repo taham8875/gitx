@@ -3,9 +3,13 @@ package object
 import (
 	"bytes"
 	"compress/zlib"
+	"crypto/sha1"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -117,4 +121,159 @@ func parseTreeEntry(data []byte) (TreeEntry, []byte, error) {
 	// return the remaining data
 	remaining := data[hashStart+20:]
 	return entry, remaining, nil
+}
+
+func WriteTree(dir string) (string, error) {
+	entries, err := buildTreeEntries(dir)
+	if err != nil {
+		return "", err
+	}
+
+	// sort entries by name for consistent output
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].Name < entries[j].Name
+	})
+
+	return writeTreeObject(entries)
+}
+
+// recursively build tree entries from the given directory
+func buildTreeEntries(dir string) ([]TreeEntry, error) {
+	var entries []TreeEntry
+
+	// read dir content
+	items, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read directory %s: %v", dir, err)
+	}
+
+	for _, item := range items {
+		// skip the .git directory
+		if item.Name() == ".git" {
+			continue
+		}
+
+		itemPath := filepath.Join(dir, item.Name())
+
+		if item.IsDir() {
+			// recursively write sub-tree
+			subEntries, err := buildTreeEntries(itemPath)
+			if err != nil {
+				return nil, err
+			}
+
+			// sort sub-entries by name
+			sort.Slice(subEntries, func(i, j int) bool {
+				return subEntries[i].Name < subEntries[j].Name
+			})
+
+			// create tree object for this dir
+			treeHash, err := writeTreeObject(subEntries)
+			if err != nil {
+				return nil, err
+			}
+
+			hashBytes, err := hex.DecodeString(treeHash)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decode tree hash: %v", err)
+			}
+
+			entries = append(entries, TreeEntry{
+				Mode: 16384, // 40000 in octal
+				Type: "tree",
+				Name: item.Name(),
+				Hash: hashBytes,
+			})
+		} else {
+			// it is a file, create blob object
+			content, err := os.ReadFile(itemPath)
+
+			if err != nil {
+				return nil, fmt.Errorf("failed to read file %s: %v", itemPath, err)
+			}
+
+			// write blob object
+			blobHash, err := WriteBlob(string(content))
+			if err != nil {
+				return nil, err
+			}
+
+			hashBytes, err := hex.DecodeString(blobHash)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decode blob hash: %v", err)
+			}
+
+			mode := 33188 // 100644 in octal
+			itemInfo, err := item.Info()
+			if err != nil {
+				return nil, fmt.Errorf("failed to get file info for %s: %v", itemPath, err)
+			}
+
+			if itemInfo.Mode()&0111 != 0 { // check if executable
+				mode = 33261 // 100755 in octal
+			}
+
+			entries = append(entries, TreeEntry{
+				Mode: mode,
+				Type: "blob",
+				Name: item.Name(),
+				Hash: hashBytes,
+			})
+		}
+	}
+
+	return entries, nil
+}
+
+// writeTreeObject writes a tree object to .git/objects and returns its hash
+func writeTreeObject(entries []TreeEntry) (string, error) {
+	var treeContent bytes.Buffer
+
+	// add entries to tree content
+	for _, entry := range entries {
+		// format: "<mode> <name>\0<20-byte raw hash>"
+		// For directories, use 5 digits (40000), for files use 6 digits (100644)
+		if entry.Mode == 16384 { // 40000 in octal
+			treeContent.WriteString("40000")
+		} else {
+			treeContent.WriteString(fmt.Sprintf("%06o", entry.Mode))
+		}
+		treeContent.WriteByte(' ')
+		treeContent.WriteString(entry.Name)
+		treeContent.WriteByte(0)
+		treeContent.Write(entry.Hash)
+	}
+
+	// Create the tree header
+	header := fmt.Sprintf("tree %d\x00", treeContent.Len())
+
+	// Combine header and content
+	fullData := append([]byte(header), treeContent.Bytes()...)
+
+	// calculate SHA-1 hash
+	hash := sha1.Sum(fullData)
+
+	hashStr := fmt.Sprintf("%x", hash)
+
+	// create object path
+	objectDir := filepath.Join(".git", "objects", hashStr[:2])
+	err := os.MkdirAll(objectDir, 0755)
+	if err != nil {
+		return "", fmt.Errorf("failed to create object directory: %v", err)
+	}
+
+	objectPath := filepath.Join(objectDir, hashStr[2:])
+
+	compressedData, err := CompressData(fullData)
+	if err != nil {
+		return "", fmt.Errorf("failed to compress tree data: %v", err)
+	}
+
+	// write the object file
+	err = os.WriteFile(objectPath, compressedData, 0644)
+	if err != nil {
+		return "", fmt.Errorf("failed to write tree object file: %v", err)
+	}
+
+	return hashStr, nil
 }

@@ -29,6 +29,8 @@ func main() {
 		commands.HashObjectCommand(args)
 	case "ls-tree":
 		commands.LsTreeCommand(args)
+	case "write-tree":
+		commands.WriteTreeCommand(args)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)
