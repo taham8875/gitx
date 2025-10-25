@@ -31,6 +31,8 @@ func main() {
 		commands.LsTreeCommand(args)
 	case "write-tree":
 		commands.WriteTreeCommand(args)
+	case "commit-tree":
+		commands.CommitTreeCommand(args)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)
