@@ -1,59 +1,111 @@
-[![progress-banner](https://backend.codecrafters.io/progress/git/710f4626-72f1-43ef-9630-b17b3d9d31d5)](https://app.codecrafters.io/users/codecrafters-bot?r=2qF)
+# Git Implementation in Go
 
-This is a starting point for Go solutions to the
-["Build Your Own Git" Challenge](https://codecrafters.io/challenges/git).
+A minimal implementation of Git core functionality built as part of the CodeCrafters Git challenge.
 
-In this challenge, you'll build a small Git implementation that's capable of
-initializing a repository, creating commits and cloning a public repository.
-Along the way we'll learn about the `.git` directory, Git objects (blobs,
-commits, trees etc.), Git's transfer protocols and more.
+## Features
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+- `git init` - Initialize a new Git repository
+- `git cat-file` - Display object contents
+- `git hash-object` - Compute object hash and store
+- `git ls-tree` - List tree contents
+- `git write-tree` - Create tree from working directory
+- `git commit-tree` - Create commit objects
+- `git clone` - Clone remote repositories via Smart HTTP protocol
 
-# Passing the first stage
+## Architecture
 
-The entry point for your Git implementation is in `app/main.go`. Study and
-uncomment the relevant code, and push your changes to pass the first stage:
-
-```sh
-git commit -am "pass 1st stage" # any msg
-git push origin master
+```mermaid
+graph TD
+    A[Git Commands] --> B[Object Layer]
+    A --> C[Command Layer]
+    
+    B --> D[Blob Objects]
+    B --> E[Tree Objects]
+    B --> F[Commit Objects]
+    B --> G[Packfile Parser]
+    
+    C --> H[Init Command]
+    C --> I[Cat File Command]
+    C --> J[Hash Object Command]
+    C --> K[Ls Tree Command]
+    C --> L[Write Tree Command]
+    C --> M[Commit Tree Command]
+    C --> N[Clone Command]
+    
+    N --> O[HTTP Protocol]
+    N --> P[Packfile Unpacking]
+    N --> Q[Checkout Process]
+    
+    O --> R[Discovery Phase]
+    O --> S[Negotiation Phase]
+    
+    P --> T[Delta Compression]
+    P --> U[Object Storage]
+    
+    Q --> V[Tree Traversal]
+    Q --> W[File Creation]
 ```
 
-That's all!
+## Implementation Details
 
-# Stage 2 & beyond
+### Object Storage
 
-Note: This section is for stages 2 and beyond.
+- Objects stored in `.git/objects/` with SHA-1 based directory structure
+- Zlib compression for efficient storage
+- Standard Git object format: `type size\0content`
 
-1. Ensure you have `go (1.24)` installed locally
-1. Run `./your_program.sh` to run your Git implementation, which is implemented
-   in `app/main.go`.
-1. Commit your changes and run `git push origin master` to submit your solution
-   to CodeCrafters. Test output will be streamed to your terminal.
+### Clone Implementation
 
-# Testing locally
+- Smart HTTP protocol for remote repository access
+- Pkt-line format for network communication
+- Packfile parsing with REF_DELTA support
+- Delta compression for efficient data transfer
+- Recursive tree checkout to working directory
 
-The `your_program.sh` script is expected to operate on the `.git` folder inside
-the current working directory. If you're running this inside the root of this
-repository, you might end up accidentally damaging your repository's `.git`
-folder.
+### Network Protocol
 
-We suggest executing `your_program.sh` in a different folder when testing
-locally. For example:
+1. **Discovery**: GET `/info/refs?service=git-upload-pack`
+2. **Negotiation**: POST `/git-upload-pack` with want/have lines
+3. **Transfer**: Receive packfile data
+4. **Unpacking**: Parse and store objects
+5. **Checkout**: Create working directory files
 
-```sh
-mkdir -p /tmp/testing && cd /tmp/testing
-/path/to/your/repo/your_program.sh init
+## Usage
+
+```bash
+# Build the project
+go build -o bin/gitx app/main.go
+
+# Initialize repository
+./bin/gitx init
+
+# Add and commit files
+./bin/gitx hash-object -w file.txt
+./bin/gitx write-tree
+./bin/gitx commit-tree <tree-sha> -p <parent-sha> -m "commit message"
+
+# Clone remote repository
+./bin/gitx clone https://github.com/user/repo.git target-dir
 ```
 
-To make this easier to type out, you could add a
-[shell alias](https://shapeshed.com/unix-alias/):
+## Project Structure
 
-```sh
-alias gitx=/path/to/your/repo/your_program.sh
-
-mkdir -p /tmp/testing && cd /tmp/testing
-gitx init
+```
+├── app/
+│   └── main.go              # Main entry point
+├── commands/
+│   ├── init.go              # Git init implementation
+│   ├── cat_file.go          # Git cat-file implementation
+│   ├── hash_object.go       # Git hash-object implementation
+│   ├── ls_tree.go           # Git ls-tree implementation
+│   ├── write_tree.go        # Git write-tree implementation
+│   ├── commit_tree.go       # Git commit-tree implementation
+│   └── clone.go             # Git clone implementation
+├── object/
+│   ├── blob.go              # Blob object handling
+│   ├── tree.go              # Tree object handling
+│   ├── commit.go            # Commit object handling
+│   ├── packfile.go          # Packfile parsing and delta compression
+│   └── checkout.go          # Working directory checkout
+└── README.md
 ```
